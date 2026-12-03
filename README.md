@@ -1,17 +1,23 @@
-# CareerOS — From Career Confusion to Career Clarity
+# NextStep — From Career Confusion to Career Clarity
 
-CareerOS is an AI-powered personal career progression companion for students. Instead of acting as a generic chatbot or static roadmap, CareerOS remembers where a student stands, helps them test career directions through practical experiments, builds evidence-backed skills, and continuously guides what they should do next.
+**Former name:** CareerOS  
+**Repository:** https://github.com/sathwik328/NextStep  
 
-## Implemented Modules
-- **Welcome & Demo Identity:** Cryptographically secure backend-managed sessions with 7-day expiration and explicit logout revocation.
-- **10-Question Onboarding:** Captures education, academic year, branch, interests, known skills, skill level, projects, hackathons, weekly hours, and difficulties with partial-save persistence.
-- **Discover & Career Experiment Lab:** Profile-matched career directions, side-by-side comparison, goal confirmation, hands-on Career Experiments, and an Exploration Report.
-- **My Roadmap:** Short, medium, and long-term milestones tailored to student profile and experiments, with evidence-gated completion.
-- **Learn & Upskill:** Skill-gap analysis and actionable learning tasks sized to weekly availability.
-- **My Projects:** Skill-matched project recommendations, independent milestone tracking, and GitHub/demo URL showcase.
-- **SkillProof Passport:** Evidence-based skill progression (`Interested` → `Learning` → `Practiced` → `Demonstrated`). *Note: SkillProof is a personal progression passport, not an official certification.*
-- **Career Agent, Weekly Planner & Adaptive Recovery Planner:** Context-aware recommendations, weekly plans respecting available hours, and approval-gated recovery plans for missed tasks.
-- **Opportunities:** Browse, filter, and save opportunities. *Note: Currently seeded with clearly labeled `sample_demo` records until a live external opportunity source is integrated.*
+NextStep is an AI-powered personal career companion that understands an individual student and continuously guides them through one connected journey:
+
+**Discover → Plan → Learn → Build → Demonstrate → Explore Opportunities → Prepare → Progress**
+
+## The Eight Official CareerOS Building Blocks
+1. **Discover (`/discover`):** Deterministic career-fit recommendations, side-by-side comparison, Career Experiment Lab, and Exploration Report.
+2. **Roadmap (`/roadmap`):** Short, medium, and long-term milestones tailored to background and experiments, with evidence-gated completion.
+3. **Learn & Upskill (`/learn`):** Skill-gap analysis and actionable learning tasks sized to weekly availability.
+4. **Build & Showcase (`/projects`):** Skill-matched project recommendations, milestone tracking, and GitHub repository showcase.
+5. **Opportunities (`/opportunities`):** Filterable hackathons, competitions, and workshops (sample demo records clearly labeled).
+6. **Professional Identity (`/identity`):** Readiness checklist, real-data bio summary, and GitHub showcase.
+7. **Internships & Jobs (`/internships`):** Transparent readiness evaluation, role skill requirements, and interview preparation.
+8. **AI Career Agent (`/agent`):** Context-aware recommendations, Weekly Action Plan, and Adaptive Recovery Planner.
+
+Plus **SkillProof (`/skillproof`)**: Evidence-based progression (`Interested` → `Learning` → `Practiced` → `Demonstrated`). *Personal progression passport, not an official certification.*
 
 ## Technology Stack
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, React Router v7

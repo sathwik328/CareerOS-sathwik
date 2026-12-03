@@ -12,6 +12,8 @@ import { LearnPage } from './pages/LearnPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { SkillProofPage } from './pages/SkillProofPage';
 import { OpportunitiesPage } from './pages/OpportunitiesPage';
+import { ProfessionalIdentityPage } from './pages/ProfessionalIdentityPage';
+import { InternshipsPage } from './pages/InternshipsPage';
 import { AgentPage } from './pages/AgentPage';
 
 function ProtectedRoutes() {
@@ -65,6 +67,8 @@ export function App() {
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/skillproof" element={<SkillProofPage />} />
             <Route path="/opportunities" element={<OpportunitiesPage />} />
+            <Route path="/identity" element={<ProfessionalIdentityPage />} />
+            <Route path="/internships" element={<InternshipsPage />} />
             <Route path="/agent" element={<AgentPage />} />
             <Route path="/profile" element={<ProfilePage />} />
           </Route>

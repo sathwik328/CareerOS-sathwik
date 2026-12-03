@@ -9,6 +9,8 @@ import {
   Calendar,
   Bot,
   User,
+  Award,
+  Briefcase,
   LogOut,
   X,
 } from 'lucide-react';
@@ -22,6 +24,8 @@ export const NAV_ITEMS = [
   { to: '/projects', label: 'My Projects', icon: FolderGit2 },
   { to: '/skillproof', label: 'SkillProof', icon: ShieldCheck },
   { to: '/opportunities', label: 'Opportunities', icon: Calendar },
+  { to: '/identity', label: 'Professional Identity', icon: Award },
+  { to: '/internships', label: 'Internships & Jobs', icon: Briefcase },
   { to: '/agent', label: 'Career Agent', icon: Bot },
   { to: '/profile', label: 'My Profile', icon: User },
 ];

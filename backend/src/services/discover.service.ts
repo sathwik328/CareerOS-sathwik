@@ -9,6 +9,7 @@ export const careerDirectionSchema = z.object({
   required_skills: z.array(z.string()).min(2),
   missing_skills: z.array(z.string()),
   difficulty_fit: z.string(),
+  fit_explanation: z.string().optional(),
 });
 
 export const aiDiscoveryResponseSchema = z.object({
