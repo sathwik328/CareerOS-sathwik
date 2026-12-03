@@ -1,0 +1,11 @@
+# CareerOS — Phase A2 Audit (`docs/AUDIT_A2.md`)
+
+| # | Item | Status | Actual Files Inspected | Gaps Found |
+|---|---|---|---|---|
+| 1 | Onboarding (4 steps, RIASEC 12-stmt, PDF/text resume import) | **partial** | `frontend/src/pages/OnboardingPage.tsx`, `backend/src/routes/chapters.routes.ts` | Currently 11 steps instead of 4-step wizard with 4-segment bar, age 10–60, state/city/language, 12-statement RIASEC quiz, GitHub username validation, and 2MB PDF upload. |
+| 2 | Resume Studio (`/resume`) | **partial** | `frontend/src/pages/ProfessionalIdentityPage.tsx`, `backend/src/services/chapters.service.ts` | Backend `GET/POST /api/resume-studio` exists (`identity_kits`), but frontend does not yet load/edit/save `identity_kits` with verified-skill checkmarks. |
+| 3 | Roadmap reroute (`proposals` pending -> Approve/Reject) | **partial** | `frontend/src/pages/RoadmapPage.tsx`, `backend/src/services/roadmap.service.ts` | Missing "Mark Missed & Propose Reroute" creating a `proposals` row and Approve/Reject actions that only mutate roadmap on approval. |
+| 4 | Agent HQ weekly cycle (5 agents + approvals queue + optional Telegram) | **partial** | `frontend/src/pages/AgentPage.tsx`, `backend/src/routes/agent.routes.ts` | Missing 5-agent (`Explorer`, `Planner`, `Scout`, `Verifier`, `Advocate`) weekly proposal generator, approvals queue in Agent HQ & Base Camp, and optional Telegram notify. |
+| 5 | Opportunities & Application Tracker | **partial** | `frontend/src/pages/OpportunitiesPage.tsx`, `backend/migrations/007_careeros_chapters.sql` | Backend `/api/applications` exists, but UI lacks `saved -> applied -> interview -> offer -> rejected` tracker and `"N days left"` / `"Closed yesterday"` deadline badges. |
+| 6 | Demo students (Ananya & Rohit across all 9 chapters) | **partial** | `backend/src/services/chapters.service.ts` (`loadDemoPersona`) | Currently seeds profile, chosen_path, and test_drive only; missing roadmap, skills, gap_reports, identity_kits, interview_sessions, weekly_plans, proposals, and applications. |
+| 7 | Database tables & tests | **partial** | `backend/migrations/001`–`007`, `backend/src/tests/core.test.ts` | `student_skills`, `weekly_plans`, `activity_logs` exist (`004`/`005`/`001`). Need `008_a2_updates.sql` for `applications.status = 'offer'` and 30+ automated backend & frontend tests. |

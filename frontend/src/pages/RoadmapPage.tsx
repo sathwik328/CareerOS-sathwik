@@ -7,6 +7,7 @@ import {
   type RoadmapResponse,
   type RoadmapMilestone,
 } from '../api/roadmap';
+import { apiRequest } from '../api/client';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -62,6 +63,15 @@ export function RoadmapPage() {
       await loadRoadmap();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to complete milestone.');
+    }
+  };
+
+  const handleMissMilestone = async (m: RoadmapMilestone) => {
+    try {
+      await apiRequest(`/roadmaps/milestones/${m.id}/miss`, { method: 'POST' });
+      setError('Reroute proposal created in Agent HQ (pending your approval).');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create reroute proposal.');
     }
   };
 
@@ -184,6 +194,13 @@ export function RoadmapPage() {
                     />
                     <Button size="sm" onClick={() => void handleComplete(m)}>
                       Mark Complete
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void handleMissMilestone(m)}
+                    >
+                      Missed — Propose Reroute
                     </Button>
                   </div>
                 )}

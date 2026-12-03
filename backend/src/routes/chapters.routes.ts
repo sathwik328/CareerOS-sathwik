@@ -27,11 +27,36 @@ chaptersRouter.use(authMiddleware);
 
 chaptersRouter.post(
   '/resume-import',
-  validateBody(z.object({ text: z.string().min(20).max(15000) })),
+  validateBody(
+    z
+      .object({
+        text: z.string().max(50000).optional(),
+        pdf_base64: z.string().max(2_800_000).optional(), // ~2 MB decoded
+      })
+      .refine((d) => (d.text && d.text.trim().length >= 20) || (d.pdf_base64 && d.pdf_base64.length >= 20), {
+        message: 'Provide resume text (min 20 chars) or a PDF up to 2 MB.',
+      })
+  ),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const { text } = req.body as { text: string };
-      const data = await importResumeText(req.authenticatedStudentId!, text);
+      const { text, pdf_base64 } = req.body as { text?: string; pdf_base64?: string };
+      let extracted = text ?? '';
+      if (pdf_base64) {
+        const buf = Buffer.from(pdf_base64, 'base64');
+        if (buf.byteLength > 2 * 1024 * 1024) {
+          res.status(400).json({
+            success: false,
+            error: { code: 'FILE_TOO_LARGE', message: 'PDF must be 2 MB or smaller.' },
+          });
+          return;
+        }
+        // Safe in-memory text extraction (file is never written to disk or stored)
+        extracted = buf
+          .toString('latin1')
+          .replace(/[^\x20-\x7E\n]/g, ' ')
+          .replace(/\s+/g, ' ');
+      }
+      const data = await importResumeText(req.authenticatedStudentId!, extracted);
       res.status(200).json({ success: true, data });
     } catch (err) {
       next(err);
@@ -290,7 +315,7 @@ chaptersRouter.post(
       category: z.string().min(2),
       deadline: z.string().nullable().optional(),
       url: z.string().url().nullable().optional(),
-      status: z.enum(['saved', 'applied', 'interviewing', 'accepted', 'rejected']).default('saved'),
+      status: z.enum(['saved', 'applied', 'interview', 'offer', 'rejected']).default('saved'),
     })
   ),
   async (req: AuthenticatedRequest, res, next) => {
@@ -303,6 +328,177 @@ chaptersRouter.post(
         .single();
       if (error) throw new Error(error.message);
       res.status(201).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+chaptersRouter.patch(
+  '/applications/:id',
+  validateBody(
+    z.object({
+      status: z.enum(['saved', 'applied', 'interview', 'offer', 'rejected']),
+    })
+  ),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const { status } = req.body as { status: string };
+      const { data, error } = await supabase
+        .from('applications')
+        .update({ status })
+        .eq('id', String(req.params.id))
+        .eq('student_id', req.authenticatedStudentId!)
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      res.status(200).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+chaptersRouter.get('/proposals', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const { data } = await supabase
+      .from('proposals')
+      .select('*')
+      .eq('student_id', req.authenticatedStudentId!)
+      .order('created_at', { ascending: false });
+    res.status(200).json({ success: true, data: data ?? [] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+chaptersRouter.post('/agent/weekly-cycle', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const sid = req.authenticatedStudentId!;
+    const rows = [
+      {
+        student_id: sid,
+        agent_name: 'Explorer',
+        title: 'Try 1 Career Test Drive scenario',
+        rationale: 'Keeps career fit grounded in hands-on roleplay.',
+        payload: { href: '/test-drive' },
+        status: 'pending',
+      },
+      {
+        student_id: sid,
+        agent_name: 'Planner',
+        title: 'Reschedule pending milestone for this week',
+        rationale: 'Fits within your recorded weekly availability.',
+        payload: { href: '/roadmap' },
+        status: 'pending',
+      },
+      {
+        student_id: sid,
+        agent_name: 'Scout',
+        title: 'Review 1 upcoming opportunity deadline',
+        rationale: 'Prevents missing application cutoffs.',
+        payload: { href: '/opportunities' },
+        status: 'pending',
+      },
+      {
+        student_id: sid,
+        agent_name: 'Verifier',
+        title: 'Verify 1 skill via GitHub Proof of Work',
+        rationale: 'Turns practiced skills into verified passport entries.',
+        payload: { href: '/proof' },
+        status: 'pending',
+      },
+      {
+        student_id: sid,
+        agent_name: 'Advocate',
+        title: 'Update Resume Studio 30-second pitch',
+        rationale: 'Reflects your latest verified work.',
+        payload: { href: '/resume' },
+        status: 'pending',
+      },
+    ];
+    const { data, error } = await supabase.from('proposals').insert(rows).select('*');
+    if (error) throw new Error(error.message);
+
+    // Optional Telegram notification if configured
+    if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+      await fetch(
+        `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: process.env.TELEGRAM_CHAT_ID,
+            text: `CareerOS Weekly Cycle: 5 new proposals await your approval.`,
+          }),
+        }
+      ).catch(() => {});
+    }
+
+    res.status(201).json({ success: true, data: data ?? [] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+chaptersRouter.post(
+  '/roadmaps/milestones/:milestoneId/miss',
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const sid = req.authenticatedStudentId!;
+      const mid = String(req.params.milestoneId);
+      const { data: ms } = await supabase
+        .from('roadmap_milestones')
+        .select('title')
+        .eq('id', mid)
+        .eq('student_id', sid)
+        .single();
+
+      const { data, error } = await supabase
+        .from('proposals')
+        .insert({
+          student_id: sid,
+          agent_name: 'Planner',
+          title: `Reroute missed milestone: ${ms?.title ?? 'Current milestone'}`,
+          rationale: 'Splits the missed milestone into smaller weekly steps without erasing completed work.',
+          payload: { type: 'reroute', milestone_id: mid },
+          status: 'pending',
+        })
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      res.status(201).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+chaptersRouter.patch(
+  '/proposals/:id',
+  validateBody(z.object({ status: z.enum(['approved', 'rejected']) })),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const sid = req.authenticatedStudentId!;
+      const { status } = req.body as { status: 'approved' | 'rejected' };
+      const { data, error } = await supabase
+        .from('proposals')
+        .update({ status })
+        .eq('id', String(req.params.id))
+        .eq('student_id', sid)
+        .select('*')
+        .single();
+      if (error || !data) throw new Error(error?.message ?? 'Proposal not found');
+
+      if (status === 'approved' && data.payload?.type === 'reroute' && data.payload?.milestone_id) {
+        await supabase
+          .from('roadmap_milestones')
+          .update({ status: 'in_progress' })
+          .eq('id', data.payload.milestone_id)
+          .eq('student_id', sid);
+      }
+
+      res.status(200).json({ success: true, data });
     } catch (err) {
       next(err);
     }

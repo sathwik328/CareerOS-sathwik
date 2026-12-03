@@ -1,148 +1,146 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ExternalLink, CheckCircle2, Circle } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { getIdentityKit, saveIdentityKit, type IdentityKit } from '../api/chapters';
 import { getSkillPassport, type SkillPassport } from '../api/skillproof';
-import { getStudentProjects, type StudentProject } from '../api/projects';
 import { Card } from '../components/ui/Card';
+import { Input } from '../components/ui/Input';
+import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { LoadingState } from '../components/ui/LoadingState';
+import { ErrorBanner } from '../components/ui/ErrorBanner';
 
 export function ProfessionalIdentityPage() {
-  const { student, profile } = useAuth();
+  const [kit, setKit] = useState<IdentityKit>({
+    headline: '',
+    about: '',
+    pitch_30s: '',
+    resume_markdown: '',
+  });
   const [passport, setPassport] = useState<SkillPassport | null>(null);
-  const [projects, setProjects] = useState<StudentProject[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
+      getIdentityKit().catch(() => null),
       getSkillPassport().catch(() => null),
-      getStudentProjects().catch(() => []),
-    ]).then(([sp, pr]) => {
-      setPassport(sp);
-      setProjects(pr);
-      setLoading(false);
-    });
+    ])
+      .then(([k, sp]) => {
+        if (k) setKit(k);
+        setPassport(sp);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load Resume Studio.'))
+      .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <LoadingState label="Loading your professional identity..." />;
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    setSavedMsg(null);
+    try {
+      const saved = await saveIdentityKit(kit);
+      setKit(saved);
+      setSavedMsg('Identity kit saved to Supabase.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save identity kit.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-  const projectsWithGithub = projects.filter((p) => Boolean(p.github_url));
-  const demonstratedSkills =
+  if (loading) return <LoadingState label="Loading Resume Studio..." />;
+
+  const verifiedSkills =
     passport?.skills.filter((s) => s.stage === 'demonstrated') ?? [];
-
-  const checklist = [
-    {
-      label: 'Profile & academic background recorded',
-      done: Boolean(profile?.education_level),
-    },
-    {
-      label: 'At least 1 project with a saved GitHub repository URL',
-      done: projectsWithGithub.length > 0,
-    },
-    {
-      label: 'At least 1 skill at Demonstrated stage in SkillProof',
-      done: demonstratedSkills.length > 0,
-    },
-  ];
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#111827]">Professional Identity</h1>
-        <p className="text-sm text-[#4B5563] mt-1">
-          Organize your real skills, GitHub repositories, and portfolio presentation
-          based on verified work.
+        <h1 className="text-2xl font-bold text-[var(--text)]">
+          Chapter 07: Resume Studio
+        </h1>
+        <p className="text-sm text-[var(--text-muted)] mt-1">
+          Build your LinkedIn headline, About, 30-second pitch, and truthful resume using
+          real verified work.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="space-y-4">
-          <h2 className="text-base font-semibold text-[#111827]">
-            Profile & LinkedIn Readiness Checklist
-          </h2>
-          <div className="space-y-2.5">
-            {checklist.map((item) => (
-              <div key={item.label} className="flex items-center gap-2.5 text-sm">
-                {item.done ? (
-                  <CheckCircle2 className="h-4 w-4 text-[#0F766E] shrink-0" />
-                ) : (
-                  <Circle className="h-4 w-4 text-[#9CA3AF] shrink-0" />
-                )}
-                <span className={item.done ? 'text-[#111827]' : 'text-[#4B5563]'}>
-                  {item.label}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="pt-3 border-t border-[#E5E7EB] text-xs text-[#4B5563] space-y-1">
-            <p className="font-semibold text-[#111827]">LinkedIn & GitHub Tips:</p>
-            <p>• Pin your completed repositories with clear READMEs and screenshots.</p>
-            <p>• List only skills you can back up with a project or practical exercise.</p>
-          </div>
-        </Card>
-
-        <Card className="space-y-3">
-          <h2 className="text-base font-semibold text-[#111827]">
-            Real-Data Bio Summary
-          </h2>
-          <p className="text-xs text-[#6B7280]">
-            Generated strictly from your saved profile, skills, and projects:
-          </p>
-          <div className="rounded-lg bg-[#FAF9F6] border border-[#E5E7EB] p-4 text-sm text-[#111827] leading-relaxed">
-            {student?.display_name ?? 'Student'} —{' '}
-            {profile?.education_level ?? 'Student'}
-            {profile?.branch ? ` in ${profile.branch}` : ''}.{' '}
-            {profile?.known_skills.length
-              ? `Familiar with ${profile.known_skills.join(', ')}. `
-              : ''}
-            {projectsWithGithub.length > 0
-              ? `Built ${projectsWithGithub.map((p) => p.title).join(', ')}.`
-              : 'Currently building foundational projects in NextStep.'}
-          </div>
-        </Card>
-      </div>
-
-      <Card className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[#111827]">
-            GitHub & Project Showcase
-          </h2>
-          <Link to="/projects" className="text-xs font-medium text-[#0F766E] hover:underline">
-            Manage Projects →
-          </Link>
+      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+      {savedMsg && (
+        <div className="rounded-lg border border-[var(--success)]/40 bg-[var(--success)]/10 p-3 text-sm text-[var(--success)]">
+          {savedMsg}
         </div>
-        {projectsWithGithub.length === 0 ? (
-          <p className="text-sm text-[#4B5563]">
-            No GitHub repository URLs saved yet. Add a project and save its GitHub URL in My
-            Projects.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {projectsWithGithub.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between border border-[#E5E7EB] rounded-lg px-3 py-2 text-sm"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-[#111827]">{p.title}</span>
-                  <Badge variant="teal">{p.status}</Badge>
-                </div>
-                {p.github_url && (
-                  <a
-                    href={p.github_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-[#0F766E] hover:underline"
-                  >
-                    <span>GitHub</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
-            ))}
+      )}
+
+      <Card className="space-y-2">
+        <h2 className="text-sm font-semibold text-[var(--text)]">
+          Verified Skills (marked ✓ in your resume)
+        </h2>
+        <div className="flex flex-wrap gap-1.5">
+          {verifiedSkills.length > 0 ? (
+            verifiedSkills.map((s) => (
+              <Badge key={s.id} variant="teal">
+                {s.skill_name} ✓
+              </Badge>
+            ))
+          ) : (
+            <span className="text-xs text-[var(--text-muted)]">
+              No verified skills yet. Verify skills in Chapter 05 (Proof of Work).
+            </span>
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <form onSubmit={handleSave} className="space-y-4">
+          <Input
+            label="LinkedIn Headline"
+            value={kit.headline}
+            onChange={(e) => setKit({ ...kit, headline: e.target.value })}
+            required
+          />
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-[var(--text)]">
+              LinkedIn About
+            </label>
+            <textarea
+              rows={3}
+              value={kit.about}
+              onChange={(e) => setKit({ ...kit, about: e.target.value })}
+              required
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 text-sm text-[var(--text)]"
+            />
           </div>
-        )}
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-[var(--text)]">
+              30-Second Elevator Pitch
+            </label>
+            <textarea
+              rows={2}
+              value={kit.pitch_30s}
+              onChange={(e) => setKit({ ...kit, pitch_30s: e.target.value })}
+              required
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 text-sm text-[var(--text)]"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-[var(--text)]">
+              Truthful Resume (Markdown)
+            </label>
+            <textarea
+              rows={6}
+              value={kit.resume_markdown}
+              onChange={(e) => setKit({ ...kit, resume_markdown: e.target.value })}
+              required
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 font-mono text-xs text-[var(--text)]"
+            />
+          </div>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving...' : 'Save Identity Kit'}
+          </Button>
+        </form>
       </Card>
     </div>
   );

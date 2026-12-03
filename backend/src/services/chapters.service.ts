@@ -500,51 +500,176 @@ export async function generatePlanMyDay(studentId: string, minutes: 15 | 30 | 60
 }
 
 export async function loadDemoPersona(studentId: string, persona: 'ananya' | 'rohit') {
-  if (persona === 'ananya') {
-    await supabase
-      .from('students')
-      .update({ display_name: 'Ananya (Sample Persona)' })
-      .eq('id', studentId);
-    await supabase
-      .from('student_profiles')
-      .update({
-        education_level: 'Class 10',
-        academic_year: 'Class 10',
-        branch: 'Science & Design Exploration',
-        career_interests: ['Design', 'Medicine (MBBS)'],
-        known_skills: ['Drawing', 'Biology', 'Communication'],
-        skill_level: 'Beginner',
-        weekly_hours: 6,
-        onboarding_completed: true,
-      })
-      .eq('student_id', studentId);
-    await chooseFuturePath(studentId, 'design', 'mbbs', 'te');
-    await submitTestDrive(studentId, 'Product & UI/UX Designer', [
-      { scenario: 'User is confused by checkout', choice: 'Simplify to 2 steps and test', score: 88 },
-    ]);
-  } else {
-    await supabase
-      .from('students')
-      .update({ display_name: 'Rohit (Sample Persona)' })
-      .eq('id', studentId);
-    await supabase
-      .from('student_profiles')
-      .update({
-        education_level: 'Undergraduate (B.Tech / B.E.)',
-        academic_year: '3rd Year',
-        branch: 'Information Technology',
-        career_interests: ['Software Development', 'Backend Engineering'],
-        known_skills: ['Java', 'SQL', 'Git', 'REST APIs'],
-        skill_level: 'Intermediate',
-        weekly_hours: 10,
-        onboarding_completed: true,
-      })
-      .eq('student_id', studentId);
-    await chooseFuturePath(studentId, 'swe', 'data', 'en');
-    await submitTestDrive(studentId, 'Software Engineer', [
-      { scenario: 'API latency spikes 3x', choice: 'Check slow SQL queries & add index', score: 92 },
+  const isAnanya = persona === 'ananya';
+  const name = isAnanya ? 'Ananya (Sample Persona)' : 'Rohit (Sample Persona)';
+
+  await supabase.from('students').update({ display_name: name }).eq('id', studentId);
+
+  await supabase
+    .from('student_profiles')
+    .update(
+      isAnanya
+        ? {
+            education_level: 'Class 10 (CBSE)',
+            academic_year: 'Class 10',
+            branch: 'Science & Design Exploration',
+            career_interests: ['UI/UX Design', 'Medicine (MBBS)'],
+            known_skills: ['Design', 'Biology', 'Communication'],
+            skill_level: 'Beginner',
+            weekly_hours: 6,
+            biggest_difficulty: 'Vijayawada, Andhra Pradesh | Lang:తెలుగు | Torn between MBBS and Design',
+            onboarding_completed: true,
+          }
+        : {
+            education_level: 'Undergrad (B.Tech)',
+            academic_year: '3rd Year',
+            branch: 'Information Technology',
+            career_interests: ['Software Development', 'Backend Engineering'],
+            known_skills: ['Java', 'SQL', 'Git', 'REST APIs'],
+            skill_level: 'Intermediate',
+            weekly_hours: 10,
+            biggest_difficulty: 'Pune, Maharashtra | Lang:EN | Targeting backend internship',
+            onboarding_completed: true,
+          }
+    )
+    .eq('student_id', studentId);
+
+  // Ch 02: Test Drive
+  await submitTestDrive(
+    studentId,
+    isAnanya ? 'Product & UI/UX Designer' : 'Software Engineer',
+    [
+      {
+        scenario: isAnanya ? 'Simplify confusing checkout flow' : 'Diagnose 4s API latency',
+        choice: isAnanya ? 'Test 2-step prototype with 5 users' : 'Inspect SQL query plan & add index',
+        score: isAnanya ? 88 : 92,
+      },
+    ]
+  );
+
+  // Ch 03: Parallel Futures + Parent Brief
+  await chooseFuturePath(
+    studentId,
+    isAnanya ? 'design' : 'swe',
+    isAnanya ? 'mbbs' : 'data',
+    isAnanya ? 'te' : 'en'
+  );
+
+  // Ch 04: Roadmap + Milestones
+  const { data: rm } = await supabase
+    .from('roadmaps')
+    .insert({
+      student_id: studentId,
+      career_goal_title: isAnanya ? 'Product & UI/UX Designer' : 'Software Engineer',
+      ai_powered: false,
+    })
+    .select('*')
+    .single();
+  if (rm) {
+    await supabase.from('roadmap_milestones').insert([
+      {
+        roadmap_id: rm.id,
+        student_id: studentId,
+        horizon: 'short_term',
+        order_index: 0,
+        title: isAnanya ? 'Sketch 3 mobile app flows' : 'Build REST API with PostgreSQL',
+        description: isAnanya ? 'Practice wireframing in Figma.' : 'Implement auth, CRUD, and validation.',
+        reason: 'Foundational milestone for your chosen path.',
+        required_skills: isAnanya ? ['Design', 'Figma'] : ['SQL', 'Git'],
+        prerequisites: [],
+        expected_outcome: 'Shareable portfolio link.',
+        completion_criteria: ['Published link'],
+        status: 'completed',
+        completion_evidence: 'Sample completed milestone',
+      },
+      {
+        roadmap_id: rm.id,
+        student_id: studentId,
+        horizon: 'medium_term',
+        order_index: 1,
+        title: isAnanya ? 'Run 3 classmate usability tests' : 'Deploy backend & write integration tests',
+        description: 'Validate real-world usage.',
+        reason: 'Builds demonstrable proof.',
+        required_skills: isAnanya ? ['User Research'] : ['Testing'],
+        prerequisites: [],
+        expected_outcome: 'Documented feedback.',
+        completion_criteria: ['3 test notes'],
+        status: 'in_progress',
+      },
     ]);
   }
+
+  // Ch 05: Verified Skill
+  await supabase.from('student_skills').upsert(
+    {
+      student_id: studentId,
+      skill_name: isAnanya ? 'Design' : 'SQL',
+      stage: 'demonstrated',
+      reason: 'Sample verified skill via Proof of Work',
+      verification_status: 'evidence_backed',
+      source_type: 'github_viva',
+    },
+    { onConflict: 'student_id,skill_name' }
+  );
+
+  // Ch 06: Gap Report
+  await compileGapReport(
+    studentId,
+    isAnanya ? 'Junior UI/UX Intern' : 'Backend Engineering Intern',
+    isAnanya
+      ? 'Looking for Figma, Design, Communication, and User Research.'
+      : 'Looking for Java, SQL, Git, REST APIs, and Docker.'
+  );
+
+  // Ch 07: Resume Studio (Identity Kit)
+  await saveIdentityKit(studentId, {
+    headline: isAnanya
+      ? 'Ananya | Class 10 Explorer · UI/UX Design & Visual Storytelling'
+      : 'Rohit | 3rd Year B.Tech IT · Backend Engineering (Java, SQL, REST APIs)',
+    about: isAnanya
+      ? 'Class 10 student in Vijayawada exploring Product Design through hands-on prototypes.'
+      : '3rd-year IT student in Pune building reliable backend APIs and SQL systems.',
+    pitch_30s: isAnanya
+      ? 'Hi, I am Ananya. I enjoy turning confusing interfaces into simple flows and testing them with peers.'
+      : 'Hi, I am Rohit. I build validated REST APIs in Java and SQL and verify my skills with real repos.',
+    resume_markdown: isAnanya
+      ? '# Ananya\n**Location:** Vijayawada\n**Verified:** Design ✓'
+      : '# Rohit\n**Location:** Pune\n**Verified:** SQL ✓',
+  });
+
+  // Ch 08: Interview Coach
+  await submitInterviewSession(
+    studentId,
+    isAnanya ? 'Product & UI/UX Designer' : 'Software Engineer',
+    isAnanya ? 'Beginner' : 'Intermediate',
+    [
+      {
+        question: 'Describe a problem you solved recently.',
+        answer: isAnanya
+          ? 'I redesigned our school club poster and signup sheet so classmates finished in 30 seconds.'
+          : 'I indexed a slow PostgreSQL foreign key column and cut query time from 900ms to 25ms.',
+      },
+    ]
+  );
+
+  // Ch 09: Agent HQ Proposal + Weekly Plan + Application
+  await supabase.from('proposals').insert({
+    student_id: studentId,
+    agent_name: 'Scout',
+    title: isAnanya ? 'Apply to Student Design Challenge (Sample)' : 'Apply to Backend Buildathon (Sample)',
+    rationale: 'Matches your current skill stage and location.',
+    payload: { href: '/opportunities' },
+    status: 'pending',
+  });
+
+  await supabase.from('applications').insert({
+    student_id: studentId,
+    title: isAnanya ? 'Young Designers Workshop (Sample)' : 'Inter-College Backend Hackathon (Sample)',
+    organizer: 'CareerOS Sample Catalog',
+    category: isAnanya ? 'workshop' : 'hackathon',
+    deadline: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    status: 'applied',
+  });
 
   return { loaded: persona };
 }

@@ -1,660 +1,554 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, Pencil } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, FileText, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../api/client';
+import { loadDemoPersona } from '../api/chapters';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Badge } from '../components/ui/Badge';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 
-const EDUCATION_OPTIONS = [
-  'School (Class 9-10)',
-  'Intermediate (Class 11-12)',
-  'Diploma',
-  'B.Tech / B.E.',
-  'B.Sc / BCA / B.Com / BBA',
-  'Postgraduate (M.Tech / M.Sc / MCA)',
-  'Other',
+const CITY_SUGGESTIONS = [
+  'Bengaluru',
+  'Hyderabad',
+  'Pune',
+  'Chennai',
+  'Mumbai',
+  'Delhi',
+  'Vijayawada',
+  'Visakhapatnam',
+  'Kolkata',
 ];
 
-const BRANCH_OPTIONS = [
-  'Computer Science Engineering',
-  'Computer Science & AI',
-  'Information Technology',
-  'Electronics & Communication',
-  'Electrical Engineering',
-  'Mechanical Engineering',
-  'Civil Engineering',
-  'Data Science',
-  'Cybersecurity',
-  'Commerce / Finance',
-  'Design / Arts',
-  'Other',
+const RIASEC_STATEMENTS: Array<{ type: 'R' | 'I' | 'A' | 'S' | 'E' | 'C'; text: string; mapInterest: string }> = [
+  { type: 'R', text: 'I enjoy building or fixing hardware, circuits, or physical tools.', mapInterest: 'Hardware & IoT' },
+  { type: 'R', text: 'I prefer hands-on lab work over long theoretical lectures.', mapInterest: 'Engineering' },
+  { type: 'I', text: 'I like solving math/logic puzzles and debugging tricky problems.', mapInterest: 'Software Development' },
+  { type: 'I', text: 'I enjoy analyzing datasets to find hidden patterns.', mapInterest: 'Data & AI' },
+  { type: 'A', text: 'I enjoy sketching interfaces, posters, or visual layouts.', mapInterest: 'UI/UX Design' },
+  { type: 'A', text: 'I like expressing ideas through design, writing, or media.', mapInterest: 'Product & Design' },
+  { type: 'S', text: 'I enjoy explaining concepts to classmates or mentoring others.', mapInterest: 'Teaching & EdTech' },
+  { type: 'S', text: 'I care about helping people through healthcare or social impact.', mapInterest: 'Healthcare / Medicine' },
+  { type: 'E', text: 'I like leading team projects or pitching startup ideas.', mapInterest: 'Product Management' },
+  { type: 'E', text: 'I enjoy organizing hackathons, events, or student clubs.', mapInterest: 'Business & Startups' },
+  { type: 'C', text: 'I like organizing information cleanly in spreadsheets or databases.', mapInterest: 'Data & SQL' },
+  { type: 'C', text: 'I prefer clear checklists, rules, and structured workflows.', mapInterest: 'Cybersecurity & QA' },
 ];
 
-const EXISTING_SKILL_OPTIONS = [
-  'C',
-  'Python',
-  'Java',
-  'HTML & CSS',
-  'JavaScript',
-  'SQL',
-  'Git',
-  'Communication',
-  'Design',
-  'Problem-Solving',
-];
-
-const DEVELOP_SKILL_OPTIONS = [
-  'Python',
-  'JavaScript / TypeScript',
-  'React / Web Dev',
-  'SQL & Databases',
-  'Data Structures',
-  'Machine Learning',
-  'Cybersecurity Basics',
-  'Cloud & DevOps',
-  'UI/UX Design',
-  'Public Speaking',
-];
-
-const INTEREST_OPTIONS = [
-  'Software Development',
-  'Artificial Intelligence',
-  'Data Science',
-  'Cybersecurity',
-  'Cloud Computing',
-  'UI/UX Design',
-  'Product Management',
-  'Business & Entrepreneurship',
-  'Research',
-  'Other',
-];
+const STAGE_GOALS: Record<string, string[]> = {
+  'Class 10': ['Explore Science vs Design', 'Build study habits', 'Try coding basics'],
+  Intermediate: ['Prepare for entrance exams', 'Pick a degree stream', 'Build 1 mini project'],
+  Undergrad: ['Land a summer internship', 'Build 2 GitHub projects', 'Master DSA & SQL'],
+  Graduate: ['Crack full-time SDE/Data role', 'Prepare system design & interviews', 'Ship portfolio'],
+};
 
 export function OnboardingPage() {
-  const { student, profile, saveProfile } = useAuth();
+  const { student, profile, saveProfile, refreshProfile } = useAuth();
   const navigate = useNavigate();
 
-  // 11 steps (0..10) + Review screen (step === 11)
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(0); // 0..3 (4 steps)
   const [name, setName] = useState(
     student?.display_name && student.display_name !== 'Student' ? student.display_name : ''
   );
-  const [college, setCollege] = useState('');
-  const [educationLevel, setEducationLevel] = useState(profile?.education_level ?? '');
-  const [branch, setBranch] = useState(profile?.branch ?? '');
-  const [academicYear, setAcademicYear] = useState(profile?.academic_year ?? '');
-  const [gradYear, setGradYear] = useState('');
-  const [knownSkills, setKnownSkills] = useState<string[]>(profile?.known_skills ?? []);
-  const [customKnown, setCustomKnown] = useState('');
-  const [skillsToDevelop, setSkillsToDevelop] = useState<string[]>([]);
-  const [customDevelop, setCustomDevelop] = useState('');
-  const [careerInterests, setCareerInterests] = useState<string[]>(
-    profile?.career_interests ?? []
-  );
-  const [aspiration, setAspiration] = useState('Still exploring');
-  const [customAspiration, setCustomAspiration] = useState('');
-  const [weeklyHours, setWeeklyHours] = useState(
-    profile?.weekly_hours !== null && profile?.weekly_hours !== undefined
-      ? String(profile.weekly_hours)
-      : '7'
-  );
+  const [age, setAge] = useState('19');
+  const [stateName, setStateName] = useState('');
+  const [city, setCity] = useState('');
+  const [language, setLanguage] = useState<'EN' | 'हिन्दी' | 'తెలుగు'>('EN');
 
+  const [stage, setStage] = useState<'Class 10' | 'Intermediate' | 'Undergrad' | 'Graduate'>('Undergrad');
+  const [boardOrDegree, setBoardOrDegree] = useState('B.Tech');
+  const [branch, setBranch] = useState(profile?.branch ?? 'Computer Science Engineering');
+  const [year, setYear] = useState(profile?.academic_year ?? '2nd Year');
+
+  const [interests, setInterests] = useState<string[]>(profile?.career_interests ?? []);
+  const [strengths, setStrengths] = useState<string[]>(profile?.known_skills ?? []);
+  const [subjects, setSubjects] = useState<string[]>([]);
+  const [customChip, setCustomChip] = useState('');
+  const [showQuiz, setShowQuiz] = useState(false);
+  const [riasecPicks, setRiasecPicks] = useState<Record<number, boolean>>({});
+
+  const [goalChips, setGoalChips] = useState<string[]>([]);
+  const [freeText, setFreeText] = useState('');
+  const [githubUser, setGithubUser] = useState('');
+  const [weeklyHours, setWeeklyHours] = useState(String(profile?.weekly_hours ?? 7));
+
+  const [showResume, setShowResume] = useState(false);
+  const [resumeText, setResumeText] = useState('');
+  const [importing, setImporting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
 
-  const totalQuestions = 11;
-
-  const toggleItem = (list: string[], setList: (v: string[]) => void, item: string) => {
-    setList(list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
+  const toggle = (list: string[], setList: (v: string[]) => void, val: string) => {
+    setList(list.includes(val) ? list.filter((i) => i !== val) : [...list, val]);
   };
 
-  const addCustomSkill = (
-    value: string,
-    setValue: (v: string) => void,
-    list: string[],
-    setList: (v: string[]) => void
-  ) => {
-    const trimmed = value.trim();
-    if (!trimmed) return;
-    if (!list.includes(trimmed)) setList([...list, trimmed]);
-    setValue('');
+  const applyRiasec = () => {
+    const picked = RIASEC_STATEMENTS.filter((_, i) => riasecPicks[i]).map((s) => s.mapInterest);
+    const merged = Array.from(new Set([...interests, ...picked]));
+    setInterests(merged);
+    setShowQuiz(false);
   };
 
-  const getYearOptions = () => {
-    if (educationLevel.includes('School')) return ['Class 9', 'Class 10'];
-    if (educationLevel.includes('Intermediate')) return ['Class 11', 'Class 12'];
-    if (educationLevel.includes('Postgraduate')) return ['1st Year', '2nd Year'];
-    return ['1st Year', '2nd Year', '3rd Year', '4th Year', 'Other'];
+  const handleResumeImport = async (pdfBase64?: string) => {
+    setImporting(true);
+    setErrors([]);
+    try {
+      const res = await apiRequest<{
+        data: {
+          education_level: string | null;
+          branch: string | null;
+          known_skills: string[];
+          career_interests: string[];
+        };
+      }>('/resume-import', {
+        method: 'POST',
+        body: JSON.stringify(pdfBase64 ? { pdf_base64: pdfBase64 } : { text: resumeText }),
+      });
+      if (res.data.branch) setBranch(res.data.branch);
+      if (res.data.known_skills.length) {
+        setStrengths((prev) => Array.from(new Set([...prev, ...res.data.known_skills])));
+      }
+      if (res.data.career_interests.length) {
+        setInterests((prev) => Array.from(new Set([...prev, ...res.data.career_interests])));
+      }
+      setShowResume(false);
+    } catch (e) {
+      setErrors([e instanceof Error ? e.message : 'Resume import failed.']);
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setErrors(['PDF must be 2 MB or smaller.']);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const b64 = String(reader.result ?? '').split(',')[1] ?? '';
+      void handleResumeImport(b64);
+    };
+    reader.readAsDataURL(file);
   };
 
   const validateStep = (): boolean => {
-    setError(null);
-    if (step === 0 && !name.trim()) {
-      setError('Please enter your name.');
-      return false;
+    const errs: string[] = [];
+    if (step === 0) {
+      if (!name.trim()) errs.push('Name is required.');
+      const a = Number(age);
+      if (Number.isNaN(a) || a < 10 || a > 60) errs.push('Age must be between 10 and 60.');
     }
-    if (step === 2 && !educationLevel.trim()) {
-      setError('Please select your education level.');
-      return false;
+    if (step === 2 && interests.length === 0) {
+      errs.push('Select at least 1 interest (or run the 1-minute RIASEC quiz).');
     }
-    if (step === 5 && gradYear.trim()) {
-      const y = Number(gradYear);
-      const currentYear = new Date().getFullYear();
-      if (Number.isNaN(y) || y < currentYear || y > currentYear + 8) {
-        setError(`Graduation year should be between ${currentYear} and ${currentYear + 8}.`);
-        return false;
+    if (step === 3) {
+      if (freeText.length > 1000) errs.push('Goal notes must be 1000 characters or less.');
+      if (
+        (stage === 'Undergrad' || stage === 'Graduate') &&
+        githubUser.trim() &&
+        !/^[a-zA-Z0-9-]{1,39}$/.test(githubUser.trim())
+      ) {
+        errs.push('GitHub username may only contain letters, numbers, and hyphens.');
       }
     }
-    if (step === 10) {
-      const h = Number(weeklyHours);
-      if (!weeklyHours.trim() || Number.isNaN(h) || h < 1 || h > 168) {
-        setError('Please enter weekly hours between 1 and 168.');
-        return false;
-      }
-    }
-    return true;
-  };
-
-  const buildPayload = (completed: boolean) => {
-    const combinedYear = [academicYear.trim(), gradYear.trim() ? `Grad ${gradYear.trim()}` : '']
-      .filter(Boolean)
-      .join(' · ');
-
-    const aspirationText =
-      aspiration === 'Specific role' && customAspiration.trim()
-        ? customAspiration.trim()
-        : aspiration;
-
-    const contextSummary = [
-      aspirationText ? `Aspiration: ${aspirationText}` : '',
-      college.trim() ? `Institution: ${college.trim()}` : '',
-      skillsToDevelop.length ? `Target skills: ${skillsToDevelop.join(', ')}` : '',
-    ]
-      .filter(Boolean)
-      .join(' | ');
-
-    return {
-      display_name: name.trim() || 'Student',
-      education_level: educationLevel.trim() || null,
-      academic_year: combinedYear || null,
-      branch: branch.trim() || null,
-      career_interests: careerInterests,
-      known_skills: knownSkills,
-      skill_level: knownSkills.length >= 4 ? 'Intermediate' : 'Beginner',
-      weekly_hours: weeklyHours.trim() ? Number(weeklyHours) : null,
-      biggest_difficulty: contextSummary || null,
-      onboarding_completed: completed,
-    };
+    setErrors(errs);
+    return errs.length === 0;
   };
 
   const handleNext = async () => {
     if (!validateStep()) return;
     setSaving(true);
     try {
-      await saveProfile(buildPayload(false));
-      setStep((s) => Math.min(totalQuestions, s + 1));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save progress.');
+      const done = step === 3;
+      await saveProfile({
+        display_name: name.trim() || 'Student',
+        education_level: `${stage} (${boardOrDegree})`,
+        academic_year: year,
+        branch,
+        career_interests: interests,
+        known_skills: strengths,
+        skill_level: stage === 'Class 10' || stage === 'Intermediate' ? 'Beginner' : 'Intermediate',
+        weekly_hours: Number(weeklyHours) || 7,
+        biggest_difficulty: [
+          city && stateName ? `${city}, ${stateName}` : city || stateName,
+          `Lang:${language}`,
+          goalChips.join(', '),
+          freeText.trim(),
+        ]
+          .filter(Boolean)
+          .join(' | ') || null,
+        onboarding_completed: done,
+      });
+      if (done) {
+        navigate('/base-camp');
+      } else {
+        setStep((s) => s + 1);
+      }
+    } catch (e) {
+      setErrors([e instanceof Error ? e.message : 'Failed to save onboarding step.']);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleBuildRoadmap = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      await saveProfile(buildPayload(true));
-      navigate('/discover');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save onboarding.');
-    } finally {
-      setSaving(false);
-    }
+  const handleDemo = async () => {
+    await loadDemoPersona('ananya');
+    await refreshProfile();
+    navigate('/base-camp');
   };
-
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (step < totalQuestions) {
-      void handleNext();
-    }
-  };
-
-  const filteredBranch = BRANCH_OPTIONS.filter((b) =>
-    b.toLowerCase().includes(branch.trim().toLowerCase())
-  );
-
-  const progressPct =
-    step >= totalQuestions ? 100 : Math.round(((step + 1) / totalQuestions) * 100);
 
   return (
-    <div className="max-w-2xl mx-auto py-4 space-y-6">
-      <div>
-        <div className="flex items-center justify-between text-xs font-medium text-[#4B5563] mb-2">
-          <span>
-            {step < totalQuestions
-              ? `Step ${step + 1} of ${totalQuestions}`
-              : 'Final Review'}
-          </span>
-          <span>{progressPct}%</span>
+    <div className="max-w-2xl mx-auto py-4 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold text-[var(--text)]">
+            Chapter 01: My Profile ({step + 1} of 4)
+          </h1>
+          <p className="text-xs text-[var(--text-muted)]">Who am I? Tell CareerOS where you start.</p>
         </div>
-        <div className="h-2 w-full rounded-full bg-[#E5E7EB] overflow-hidden">
-          <div
-            className="h-full bg-[#0F766E] transition-all duration-300"
-            style={{ width: `${progressPct}%` }}
-          />
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setShowResume((v) => !v)}>
+            <FileText className="h-3.5 w-3.5" />
+            <span>Import Resume</span>
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => void handleDemo()}>
+            Explore a demo student
+          </Button>
         </div>
       </div>
 
-      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+      {/* 4-segment Progress Bar */}
+      <div className="grid grid-cols-4 gap-2" aria-label="Onboarding progress">
+        {[0, 1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className={`h-2 rounded-full transition-colors ${
+              i <= step ? 'bg-[var(--accent)]' : 'bg-[var(--surface-2)]'
+            }`}
+          />
+        ))}
+      </div>
 
-      {step < totalQuestions ? (
-        <Card className="p-6 sm:p-8">
-          <form onSubmit={handleFormSubmit} className="space-y-6">
-            {step === 0 && (
-              <Input
-                label="1. What should we call you? (Required)"
-                placeholder="Enter your name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-              />
-            )}
+      {errors.length > 0 && (
+        <ErrorBanner message={errors.join(' ')} onDismiss={() => setErrors([])} />
+      )}
 
-            {step === 1 && (
-              <Input
-                label="2. Where are you studying? (Optional)"
-                placeholder="Enter your school, college, or university name"
-                value={college}
-                onChange={(e) => setCollege(e.target.value)}
-                autoFocus
-              />
-            )}
-
-            {step === 2 && (
-              <div className="space-y-3">
-                <label className="block text-sm font-medium text-[#111827]">
-                  3. What are you currently studying? (Required)
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {EDUCATION_OPTIONS.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setEducationLevel(opt)}
-                      className={`p-3 rounded-lg border text-left text-sm cursor-pointer transition-colors ${
-                        educationLevel === opt
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] font-medium'
-                          : 'bg-white border-[#E5E7EB] text-[#111827] hover:bg-[#FAF9F6]'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {step === 3 && (
-              <div className="space-y-3">
-                <Input
-                  label="4. What is your branch or specialization? (Optional)"
-                  placeholder="Type to search (e.g. Computer Science)..."
-                  value={branch}
-                  onChange={(e) => setBranch(e.target.value)}
-                  autoFocus
-                />
-                <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
-                  {filteredBranch.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setBranch(opt)}
-                      className={`px-2.5 py-1 rounded-md text-xs border cursor-pointer ${
-                        branch === opt
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] font-medium'
-                          : 'bg-[#FAF9F6] border-[#E5E7EB] text-[#4B5563]'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {step === 4 && (
-              <div className="space-y-3">
-                <label className="block text-sm font-medium text-[#111827]">
-                  5. Which year are you currently in? (Optional)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {getYearOptions().map((yr) => (
-                    <button
-                      key={yr}
-                      type="button"
-                      onClick={() => setAcademicYear(yr)}
-                      className={`px-4 py-2 rounded-lg border text-sm cursor-pointer ${
-                        academicYear === yr
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] font-medium'
-                          : 'bg-white border-[#E5E7EB] text-[#111827]'
-                      }`}
-                    >
-                      {yr}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {step === 5 && (
-              <div className="space-y-3">
-                <Input
-                  label="6. When do you expect to graduate? (Optional)"
-                  type="number"
-                  placeholder="e.g. 2028"
-                  value={gradYear}
-                  onChange={(e) => setGradYear(e.target.value)}
-                  autoFocus
-                />
-                <div className="flex flex-wrap gap-2">
-                  {[2026, 2027, 2028, 2029, 2030].map((y) => (
-                    <button
-                      key={y}
-                      type="button"
-                      onClick={() => setGradYear(String(y))}
-                      className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
-                        gradYear === String(y)
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] font-medium'
-                          : 'bg-[#FAF9F6] border-[#E5E7EB] text-[#4B5563]'
-                      }`}
-                    >
-                      {y}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {step === 6 && (
-              <div className="space-y-4">
-                <label className="block text-sm font-medium text-[#111827]">
-                  7. What do you already know? (Optional)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {EXISTING_SKILL_OPTIONS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => toggleItem(knownSkills, setKnownSkills, s)}
-                      className={`px-3 py-1.5 rounded-lg border text-sm cursor-pointer ${
-                        knownSkills.includes(s)
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] font-medium'
-                          : 'bg-white border-[#E5E7EB] text-[#4B5563]'
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Add custom skill..."
-                    value={customKnown}
-                    onChange={(e) => setCustomKnown(e.target.value)}
-                    className="flex-1 rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-sm"
-                  />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      addCustomSkill(customKnown, setCustomKnown, knownSkills, setKnownSkills)
-                    }
-                  >
-                    Add
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {step === 7 && (
-              <div className="space-y-4">
-                <label className="block text-sm font-medium text-[#111827]">
-                  8. What would you like to learn? (Optional)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {DEVELOP_SKILL_OPTIONS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => toggleItem(skillsToDevelop, setSkillsToDevelop, s)}
-                      className={`px-3 py-1.5 rounded-lg border text-sm cursor-pointer ${
-                        skillsToDevelop.includes(s)
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] font-medium'
-                          : 'bg-white border-[#E5E7EB] text-[#4B5563]'
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Add custom skill to learn..."
-                    value={customDevelop}
-                    onChange={(e) => setCustomDevelop(e.target.value)}
-                    className="flex-1 rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-sm"
-                  />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      addCustomSkill(
-                        customDevelop,
-                        setCustomDevelop,
-                        skillsToDevelop,
-                        setSkillsToDevelop
-                      )
-                    }
-                  >
-                    Add
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {step === 8 && (
-              <div className="space-y-3">
-                <label className="block text-sm font-medium text-[#111827]">
-                  9. Which areas interest you? (Optional)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {INTEREST_OPTIONS.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => toggleItem(careerInterests, setCareerInterests, item)}
-                      className={`px-3 py-1.5 rounded-lg border text-sm cursor-pointer ${
-                        careerInterests.includes(item)
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] font-medium'
-                          : 'bg-white border-[#E5E7EB] text-[#4B5563]'
-                      }`}
-                    >
-                      {item}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {step === 9 && (
-              <div className="space-y-3">
-                <label className="block text-sm font-medium text-[#111827]">
-                  10. Is there a particular role or career you are aiming for?
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {['Specific role', 'Broad interest area', 'Still exploring'].map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setAspiration(opt)}
-                      className={`p-3 rounded-lg border text-sm font-medium cursor-pointer ${
-                        aspiration === opt
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E]'
-                          : 'bg-white border-[#E5E7EB] text-[#111827]'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-                {aspiration === 'Specific role' && (
-                  <Input
-                    label="Target role"
-                    placeholder="e.g. Backend Developer, Data Analyst"
-                    value={customAspiration}
-                    onChange={(e) => setCustomAspiration(e.target.value)}
-                  />
-                )}
-              </div>
-            )}
-
-            {step === 10 && (
-              <div className="space-y-3">
-                <Input
-                  label="11. How many hours can you realistically dedicate each week? (Required)"
-                  type="number"
-                  min={1}
-                  max={168}
-                  value={weeklyHours}
-                  onChange={(e) => setWeeklyHours(e.target.value)}
-                  autoFocus
-                />
-                <div className="flex flex-wrap gap-2">
-                  {[4, 7, 10, 15].map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => setWeeklyHours(String(h))}
-                      className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${
-                        weeklyHours === String(h)
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E] font-medium'
-                          : 'bg-[#FAF9F6] border-[#E5E7EB] text-[#4B5563]'
-                      }`}
-                    >
-                      {h} hrs / week
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between pt-4 border-t border-[#E5E7EB]">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={step === 0 || saving}
-                onClick={() => setStep((s) => Math.max(0, s - 1))}
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back</span>
-              </Button>
-              <div className="flex items-center gap-2">
-                <span className="hidden sm:inline text-xs text-[#9CA3AF]">
-                  Press Enter ↵
-                </span>
-                <Button type="submit" disabled={saving}>
-                  <span>{saving ? 'Saving...' : step === 10 ? 'Review Answers' : 'Next'}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </form>
-        </Card>
-      ) : (
-        /* Final Onboarding Review Screen */
-        <Card className="p-6 sm:p-8 space-y-5">
-          <div>
-            <h1 className="text-xl font-bold text-[#111827]">Review Your Profile</h1>
-            <p className="text-sm text-[#4B5563] mt-1">
-              Confirm your details before NextStep generates your personalized career
-              directions.
-            </p>
-          </div>
-
-          <div className="divide-y divide-[#E5E7EB] text-sm">
-            {[
-              { label: 'Name', val: name, targetStep: 0 },
-              { label: 'Institution', val: college || 'Skipped', targetStep: 1 },
-              {
-                label: 'Education',
-                val: [educationLevel, branch, academicYear, gradYear ? `Grad ${gradYear}` : '']
-                  .filter(Boolean)
-                  .join(' · '),
-                targetStep: 2,
-              },
-              {
-                label: 'Existing Skills',
-                val: knownSkills.length ? knownSkills.join(', ') : 'None selected',
-                targetStep: 6,
-              },
-              {
-                label: 'Skills to Develop',
-                val: skillsToDevelop.length ? skillsToDevelop.join(', ') : 'None selected',
-                targetStep: 7,
-              },
-              {
-                label: 'Career Interests',
-                val: careerInterests.length ? careerInterests.join(', ') : 'Exploring',
-                targetStep: 8,
-              },
-              { label: 'Weekly Availability', val: `${weeklyHours} hrs/week`, targetStep: 10 },
-            ].map((row) => (
-              <div key={row.label} className="py-2.5 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs text-[#6B7280] block">{row.label}</span>
-                  <span className="font-medium text-[#111827]">{row.val}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStep(row.targetStep)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] hover:underline cursor-pointer shrink-0"
-                >
-                  <Pencil className="h-3 w-3" />
-                  <span>Edit</span>
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#E5E7EB]">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={saving}
-              onClick={() => setStep(10)}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Back</span>
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              disabled={saving}
-              onClick={() => void handleBuildRoadmap()}
-            >
-              <Check className="h-4 w-4" />
-              <span>{saving ? 'Building...' : 'Build My Career Roadmap'}</span>
-            </Button>
-          </div>
+      {showResume && (
+        <Card className="space-y-3 border-[var(--primary)]/40">
+          <h2 className="text-sm font-semibold text-[var(--text)]">
+            Resume Import (PDF up to 2 MB or Pasted Text)
+          </h2>
+          <p className="text-xs text-[var(--text-muted)]">
+            Files are never stored. Phone numbers and emails are automatically removed.
+          </p>
+          <input type="file" accept="application/pdf" onChange={handlePdfUpload} className="text-xs" />
+          <textarea
+            rows={3}
+            placeholder="Or paste your resume text here..."
+            value={resumeText}
+            onChange={(e) => setResumeText(e.target.value)}
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 text-xs text-[var(--text)]"
+          />
+          <Button
+            size="sm"
+            disabled={importing || resumeText.trim().length < 20}
+            onClick={() => void handleResumeImport()}
+          >
+            {importing ? 'Extracting...' : 'Extract & Review'}
+          </Button>
         </Card>
       )}
+
+      <Card className="p-6 space-y-5">
+        {step === 0 && (
+          <div className="space-y-4">
+            <Input
+              label="Full Name (Required)"
+              placeholder="e.g. Ananya"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                label="Age (10–60)"
+                type="number"
+                min={10}
+                max={60}
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+              />
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-[var(--text)]">Language</label>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as 'EN' | 'हिन्दी' | 'తెలుగు')}
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]"
+                >
+                  <option value="EN">English</option>
+                  <option value="हिन्दी">हिन्दी</option>
+                  <option value="తెలుగు">తెలుగు</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                label="State"
+                placeholder="e.g. Andhra Pradesh, Maharashtra"
+                value={stateName}
+                onChange={(e) => setStateName(e.target.value)}
+              />
+              <div className="space-y-1.5">
+                <Input
+                  label="City"
+                  placeholder="e.g. Vijayawada, Pune"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                />
+                <div className="flex flex-wrap gap-1">
+                  {CITY_SUGGESTIONS.slice(0, 5).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCity(c)}
+                      className="text-[11px] px-2 py-0.5 rounded bg-[var(--surface-2)] text-[var(--text-muted)] cursor-pointer"
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className="space-y-4">
+            <label className="block text-sm font-medium text-[var(--text)]">
+              Education Stage
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(['Class 10', 'Intermediate', 'Undergrad', 'Graduate'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => {
+                    setStage(st);
+                    setBoardOrDegree(
+                      st === 'Class 10'
+                        ? 'CBSE'
+                        : st === 'Intermediate'
+                        ? 'MPC'
+                        : st === 'Undergrad'
+                        ? 'B.Tech'
+                        : 'M.Tech'
+                    );
+                  }}
+                  className={`p-3 rounded-lg border text-sm font-medium cursor-pointer ${
+                    stage === st
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)]'
+                      : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Input
+                label={stage === 'Class 10' || stage === 'Intermediate' ? 'Board / Stream' : 'Degree'}
+                value={boardOrDegree}
+                onChange={(e) => setBoardOrDegree(e.target.value)}
+              />
+              <Input
+                label="Branch / Specialisation"
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+              />
+              <Input
+                label="Year / Class"
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-[var(--text)]">
+                Interests, Strengths &amp; Subjects
+              </span>
+              <Button size="sm" variant="secondary" onClick={() => setShowQuiz((q) => !q)}>
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{showQuiz ? 'Hide RIASEC Quiz' : '1-Min RIASEC Quiz (12 Qs)'}</span>
+              </Button>
+            </div>
+
+            {showQuiz && (
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 space-y-2 max-h-64 overflow-y-auto">
+                {RIASEC_STATEMENTS.map((st, idx) => (
+                  <label key={idx} className="flex items-start gap-2 text-xs text-[var(--text)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(riasecPicks[idx])}
+                      onChange={(e) =>
+                        setRiasecPicks((prev) => ({ ...prev, [idx]: e.target.checked }))
+                      }
+                    />
+                    <span>
+                      <strong>[{st.type}]</strong> {st.text}
+                    </span>
+                  </label>
+                ))}
+                <Button size="sm" onClick={applyRiasec}>
+                  Apply Quiz to Interests
+                </Button>
+              </div>
+            )}
+
+            <div>
+              <p className="text-xs text-[var(--text-muted)] mb-1.5">Interests (pick at least 1):</p>
+              <div className="flex flex-wrap gap-1.5">
+                {['Software Development', 'Data & AI', 'UI/UX Design', 'Cybersecurity', 'Medicine (MBBS)', 'Product Management'].map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => toggle(interests, setInterests, item)}
+                    className={`px-3 py-1 rounded-full text-xs border cursor-pointer ${
+                      interests.includes(item)
+                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                        : 'bg-[var(--bg)] text-[var(--text-muted)] border-[var(--border)]'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs text-[var(--text-muted)] mb-1.5">Strengths &amp; Skills:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {['Python', 'Java', 'C', 'SQL', 'Git', 'Design', 'Communication', 'Biology'].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => toggle(strengths, setStrengths, s)}
+                    className={`px-3 py-1 rounded-full text-xs border cursor-pointer ${
+                      strengths.includes(s)
+                        ? 'bg-[var(--accent)]/20 text-[var(--accent)] border-[var(--accent)]'
+                        : 'bg-[var(--bg)] text-[var(--text-muted)] border-[var(--border)]'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Add custom interest or subject..."
+                value={customChip}
+                onChange={(e) => setCustomChip(e.target.value)}
+                className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--text)]"
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  if (customChip.trim()) {
+                    setSubjects([...subjects, customChip.trim()]);
+                    setInterests([...interests, customChip.trim()]);
+                    setCustomChip('');
+                  }
+                }}
+              >
+                Add
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs text-[var(--text-muted)] mb-1.5">
+                Goals for {stage}:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(STAGE_GOALS[stage] ?? []).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => toggle(goalChips, setGoalChips, g)}
+                    className={`px-3 py-1 rounded-full text-xs border cursor-pointer ${
+                      goalChips.includes(g)
+                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                        : 'bg-[var(--bg)] text-[var(--text-muted)] border-[var(--border)]'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-[var(--text)]">
+                Anything else about your goals? (max 1000 chars)
+              </label>
+              <textarea
+                rows={3}
+                maxLength={1000}
+                value={freeText}
+                onChange={(e) => setFreeText(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 text-sm text-[var(--text)]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                label="Weekly Learning Hours"
+                type="number"
+                min={1}
+                max={80}
+                value={weeklyHours}
+                onChange={(e) => setWeeklyHours(e.target.value)}
+              />
+              {(stage === 'Undergrad' || stage === 'Graduate') && (
+                <Input
+                  label="GitHub Username (Optional)"
+                  placeholder="e.g. sathwik328"
+                  value={githubUser}
+                  onChange={(e) => setGithubUser(e.target.value)}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between pt-4 border-t border-[var(--border)]">
+          <Button
+            variant="secondary"
+            disabled={step === 0 || saving}
+            onClick={() => setStep((s) => Math.max(0, s - 1))}
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back</span>
+          </Button>
+          <Button disabled={saving} onClick={() => void handleNext()}>
+            {step === 3 ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
+            <span>{saving ? 'Saving...' : step === 3 ? 'Finish Onboarding' : 'Next'}</span>
+          </Button>
+        </div>
+      </Card>
     </div>
   );
 }
