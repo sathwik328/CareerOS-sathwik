@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { supabase } from '../config/db.js';
-import { env } from '../config/env.js';
+import { callStructuredLLM } from './llm.js';
 
 const milestoneSchema = z.object({
   horizon: z.enum(['short_term', 'medium_term', 'long_term']),
@@ -83,56 +83,6 @@ function buildDeterministicMilestones(
   ];
 }
 
-async function callGeminiForRoadmap(
-  goalTitle: string,
-  profile: Record<string, unknown>,
-  completedExperiments: string[]
-): Promise<GeneratedMilestone[] | null> {
-  if (!env.GEMINI_API_KEY) return null;
-
-  const prompt = `You are CareerOS. Generate a realistic, practical roadmap for a student.
-Confirmed Career Goal: ${goalTitle}
-Education: ${String(profile.education_level ?? 'Unknown')} (${String(profile.academic_year ?? 'Unknown')}, ${String(profile.branch ?? 'Unknown')})
-Known Skills: ${Array.isArray(profile.known_skills) ? profile.known_skills.join(', ') : 'None'}
-Skill Level: ${String(profile.skill_level ?? 'Beginner')}
-Weekly Hours: ${String(profile.weekly_hours ?? 'Unknown')}
-Completed Experiments: ${completedExperiments.join(', ') || 'None'}
-
-Rules:
-- Return 3 to 5 milestones covering short_term, medium_term, and long_term.
-- Never recommend advanced frameworks before foundations for beginners.
-- Explain "reason" using the student's actual data.
-Return ONLY valid JSON:
-{"milestones":[{"horizon":"short_term","title":"...","description":"...","reason":"...","required_skills":["..."],"prerequisites":["..."],"expected_outcome":"...","completion_criteria":["..."]}]}`;
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json' },
-          }),
-        }
-      );
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const raw = json.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!raw) continue;
-      const parsed = aiRoadmapSchema.safeParse(JSON.parse(raw));
-      if (parsed.success) return parsed.data.milestones;
-    } catch {
-      // retry once
-    }
-  }
-  return null;
-}
-
 export async function getCurrentRoadmap(studentId: string) {
   const { data: roadmap, error } = await supabase
     .from('roadmaps')
@@ -187,22 +137,39 @@ export async function generateRoadmap(studentId: string) {
     .map((r) => (r.career_experiments as unknown as { title?: string } | null)?.title)
     .filter((t): t is string => Boolean(t));
 
-  const aiMilestones = await callGeminiForRoadmap(
-    goal.title,
-    profile ?? {},
-    completedExpTitles
-  );
+  const prompt = `Generate a realistic, practical roadmap for a student.
+Confirmed Career Goal: ${goal.title}
+Education: ${String(profile?.education_level ?? 'Unknown')} (${String(profile?.academic_year ?? 'Unknown')}, ${String(profile?.branch ?? 'Unknown')})
+Known Skills: ${Array.isArray(profile?.known_skills) ? profile.known_skills.join(', ') : 'None'}
+Skill Level: ${String(profile?.skill_level ?? 'Beginner')}
+Weekly Hours: ${String(profile?.weekly_hours ?? 'Unknown')}
+Completed Experiments: ${completedExpTitles.join(', ') || 'None'}
 
-  const milestonesToInsert =
-    aiMilestones ??
-    buildDeterministicMilestones(
-      goal.title,
-      goal.required_skills ?? [],
-      profile?.known_skills ?? [],
-      profile?.skill_level ?? null,
-      profile?.weekly_hours ?? null,
-      completedExpTitles.length
-    );
+Rules:
+- Return 3 to 5 milestones covering short_term, medium_term, and long_term.
+- Never recommend advanced frameworks before foundations for beginners.
+- Explain "reason" using the student's actual data.
+Return ONLY valid JSON:
+{"milestones":[{"horizon":"short_term","title":"...","description":"...","reason":"...","required_skills":["..."],"prerequisites":["..."],"expected_outcome":"...","completion_criteria":["..."]}]}`;
+
+  const llmResult = await callStructuredLLM({
+    studentId,
+    systemPrompt: 'You are CareerOS, an AI career companion for Indian students. Return valid JSON only.',
+    userPrompt: prompt,
+    schema: aiRoadmapSchema,
+    fallback: () => ({
+      milestones: buildDeterministicMilestones(
+        goal.title,
+        goal.required_skills ?? [],
+        profile?.known_skills ?? [],
+        profile?.skill_level ?? null,
+        profile?.weekly_hours ?? null,
+        completedExpTitles.length
+      ),
+    }),
+  });
+
+  const milestonesToInsert = llmResult.data.milestones;
 
   // Preserve any previously completed milestones
   const existing = await getCurrentRoadmap(studentId);
@@ -218,7 +185,7 @@ export async function generateRoadmap(studentId: string) {
       student_id: studentId,
       career_goal_id: goal.id,
       career_goal_title: goal.title,
-      ai_powered: aiMilestones !== null,
+      ai_powered: llmResult.ai_powered,
     })
     .select('*')
     .single();

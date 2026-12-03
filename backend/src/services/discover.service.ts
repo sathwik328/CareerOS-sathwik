@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { supabase } from '../config/db.js';
-import { env } from '../config/env.js';
+import { callStructuredLLM } from './llm.js';
 
 export const careerDirectionSchema = z.object({
   title: z.string().min(2),
@@ -111,55 +111,6 @@ function buildDeterministicDirections(profile: ProfileRow): CareerDirection[] {
   return catalog.slice(0, 3);
 }
 
-async function callGeminiForDirections(profile: ProfileRow): Promise<CareerDirection[] | null> {
-  if (!env.GEMINI_API_KEY) return null;
-
-  const prompt = `You are CareerOS, a personalized career companion.
-Student profile:
-- Education: ${profile.education_level ?? 'Unknown'} (${profile.academic_year ?? 'Unknown'}, ${profile.branch ?? 'Unknown'})
-- Interests: ${profile.career_interests.join(', ') || 'None specified'}
-- Known skills: ${profile.known_skills.join(', ') || 'None specified'}
-- Skill level: ${profile.skill_level ?? 'Unknown'}
-- Weekly hours: ${profile.weekly_hours ?? 'Unknown'}
-- Biggest difficulty: ${profile.biggest_difficulty ?? 'Unknown'}
-
-Suggest up to 3 distinct career directions. Never assume an interest means they already have the skill.
-Return ONLY valid JSON matching:
-{"directions":[{"title":"...","summary":"...","why_suggested":"...","required_skills":["..."],"missing_skills":["..."],"difficulty_fit":"..."}]}`;
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json' },
-          }),
-        }
-      );
-
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) continue;
-
-      const parsed = aiDiscoveryResponseSchema.safeParse(JSON.parse(rawText));
-      if (parsed.success) {
-        return parsed.data.directions;
-      }
-    } catch {
-      // Retry once on invalid JSON or network hiccup
-    }
-  }
-
-  return null;
-}
-
 export async function getDiscoverySuggestions(studentId: string) {
   const { data: profile, error } = await supabase
     .from('student_profiles')
@@ -171,8 +122,27 @@ export async function getDiscoverySuggestions(studentId: string) {
     throw new Error('Student profile not found.');
   }
 
-  const aiDirections = await callGeminiForDirections(profile as ProfileRow);
-  const directions = aiDirections ?? buildDeterministicDirections(profile as ProfileRow);
+  const p = profile as ProfileRow;
+  const prompt = `Student profile:
+- Education: ${p.education_level ?? 'Unknown'} (${p.academic_year ?? 'Unknown'}, ${p.branch ?? 'Unknown'})
+- Interests: ${p.career_interests.join(', ') || 'None specified'}
+- Known skills: ${p.known_skills.join(', ') || 'None specified'}
+- Skill level: ${p.skill_level ?? 'Unknown'}
+- Weekly hours: ${p.weekly_hours ?? 'Unknown'}
+- Biggest difficulty: ${p.biggest_difficulty ?? 'Unknown'}
+
+Suggest up to 3 distinct career directions. Never assume an interest means they already have the skill.
+Return ONLY valid JSON matching:
+{"directions":[{"title":"...","summary":"...","why_suggested":"...","required_skills":["..."],"missing_skills":["..."],"difficulty_fit":"..."}]}`;
+
+  const llmResult = await callStructuredLLM({
+    studentId,
+    cacheKey: `discover:${p.education_level}:${p.career_interests.join(',')}:${p.known_skills.join(',')}`,
+    systemPrompt: 'You are CareerOS, an AI career companion for Indian students. Return valid JSON only.',
+    userPrompt: prompt,
+    schema: aiDiscoveryResponseSchema,
+    fallback: () => ({ directions: buildDeterministicDirections(p) }),
+  });
 
   const { data: confirmedGoal } = await supabase
     .from('career_goals')
@@ -182,8 +152,8 @@ export async function getDiscoverySuggestions(studentId: string) {
     .maybeSingle();
 
   return {
-    ai_powered: aiDirections !== null,
-    directions,
+    ai_powered: llmResult.ai_powered,
+    directions: llmResult.data.directions,
     confirmed_goal: confirmedGoal ?? null,
   };
 }

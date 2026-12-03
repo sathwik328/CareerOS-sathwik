@@ -1,0 +1,7 @@
+# CareerOS — Engineering Decisions Log
+
+1. **Missing `/reference/` folder:** Since `/reference/` was not present in the workspace, we implemented the exact reference specification provided in the master prompt (9 chapters, Base Camp readiness weights, Plan My Day, Parent Brief, RIASEC quiz, Proof of Work GitHub + viva, Gap Compiler, Interview Coach, Agent HQ proposals, Ananya & Rohit demo personas).
+2. **Product Name:** Standardized on **CareerOS** across the entire UI, `<title>`, sidebar, chat widget, and docs (GitHub repository remains `sathwik328/NextStep`).
+3. **AI Provider Migration (Gemini -> Groq):** Replaced all Gemini API calls with a single centralized `backend/src/services/llm.ts` calling `https://api.groq.com/openai/v1/chat/completions` (`llama-3.3-70b-versatile` primary, `llama-3.1-8b-instant` fallback on 429/rate limit), JSON mode, Zod validation with 1 retry, per-student rate limiting, timeout (`15s`), in-memory TTL cache, and deterministic fallbacks.
+4. **Database Compatibility:** Preserved migrations `001`–`006` untouched and added additive `007_careeros_chapters.sql` for `test_drive_results`, `chosen_paths`, `gap_reports`, `identity_kits`, `interview_sessions`, `proposals`, and `applications`. Also ensured backend services degrade gracefully if `007` has not yet been executed in Supabase.
+5. **Theme & Palette:** Applied the new deep indigo (`#0F1226`) + violet (`#7C5CFF`) + mint (`#22D3B6`) + coral (`#FF8A5B`) CSS variable palette in `frontend/src/styles/index.css` with a complete light theme and theme toggle.

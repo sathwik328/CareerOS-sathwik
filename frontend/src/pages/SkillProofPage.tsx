@@ -5,6 +5,7 @@ import {
   type SkillPassport,
   type SkillStage,
 } from '../api/skillproof';
+import { verifyGithubViva } from '../api/chapters';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -24,6 +25,11 @@ export function SkillProofPage() {
   const [referenceUrl, setReferenceUrl] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const [ghUser, setGhUser] = useState('');
+  const [ghSkill, setGhSkill] = useState('');
+  const [vivaAns, setVivaAns] = useState('');
+  const [vivaMsg, setVivaMsg] = useState<string | null>(null);
 
   const loadPassport = useCallback(async () => {
     setLoading(true);
@@ -69,6 +75,21 @@ export function SkillProofPage() {
 
   if (loading) return <LoadingState label="Loading SkillProof Passport..." />;
 
+  const handleViva = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setVivaMsg(null);
+    try {
+      const res = await verifyGithubViva(ghUser.trim(), ghSkill.trim(), vivaAns.trim());
+      setVivaMsg(`Verified (${res.score}/100): ${res.repoSummary}`);
+      setGhSkill('');
+      setVivaAns('');
+      await loadPassport();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'GitHub Viva failed.');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -82,6 +103,48 @@ export function SkillProofPage() {
       </div>
 
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+      {vivaMsg && (
+        <div className="rounded-lg border border-[var(--success)]/40 bg-[var(--success)]/10 p-3 text-sm text-[var(--success)]">
+          {vivaMsg}
+        </div>
+      )}
+
+      <Card>
+        <h2 className="text-base font-semibold text-[var(--text)] mb-2">
+          GitHub Proof of Work + Viva Verification
+        </h2>
+        <p className="text-xs text-[var(--text-muted)] mb-3">
+          Enter your public GitHub username and answer a short viva question to verify a skill.
+        </p>
+        <form onSubmit={handleViva} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="GitHub Username"
+              placeholder="e.g. sathwik328"
+              value={ghUser}
+              onChange={(e) => setGhUser(e.target.value)}
+              required
+            />
+            <Input
+              label="Skill Demonstrated"
+              placeholder="e.g. TypeScript, SQL"
+              value={ghSkill}
+              onChange={(e) => setGhSkill(e.target.value)}
+              required
+            />
+          </div>
+          <Input
+            label="Viva Question: Explain one architecture or bug-fix decision in your repo"
+            placeholder="Describe how you structured it or solved a bug..."
+            value={vivaAns}
+            onChange={(e) => setVivaAns(e.target.value)}
+            required
+          />
+          <Button type="submit" size="sm">
+            Verify via GitHub & Viva
+          </Button>
+        </form>
+      </Card>
 
       <Card>
         <h2 className="text-base font-semibold text-[#111827] mb-3">

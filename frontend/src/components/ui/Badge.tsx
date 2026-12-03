@@ -7,10 +7,10 @@ interface BadgeProps {
 
 export function Badge({ children, variant = 'neutral' }: BadgeProps) {
   const styles = {
-    neutral: 'bg-[#F3F4F6] text-[#4B5563] border-[#E5E7EB]',
-    teal: 'bg-[#CCFBF1] text-[#0F766E] border-[#99F6E4]',
-    amber: 'bg-amber-50 text-amber-800 border-amber-200',
-    red: 'bg-red-50 text-red-700 border-red-200',
+    neutral: 'bg-[var(--surface-2)] text-[var(--text-muted)] border-[var(--border)]',
+    teal: 'bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/30',
+    amber: 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30',
+    red: 'bg-[var(--danger)]/15 text-[var(--danger)] border-[var(--danger)]/30',
   };
 
   return (

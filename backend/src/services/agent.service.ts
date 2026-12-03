@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { z } from 'zod';
 import { supabase } from '../config/db.js';
-import { env } from '../config/env.js';
+import { callStructuredLLM } from './llm.js';
 
 export const structuredRecommendationSchema = z.object({
   recommendation_id: z.string().min(1),
@@ -140,56 +140,31 @@ function buildDeterministicRecommendation(
   };
 }
 
-async function callGeminiAgent(
-  question: string,
-  ctx: Awaited<ReturnType<typeof gatherStudentContext>>
-): Promise<{ reply: string; recommendation: StructuredRecommendation } | null> {
-  if (!env.GEMINI_API_KEY) return null;
+const agentChatResponseSchema = z.object({
+  reply: z.string().min(5),
+  recommendation: structuredRecommendationSchema,
+});
 
-  const prompt = `You are CareerOS AI Career Agent. Answer the student's question using ONLY their actual database state.
-Student Question: "${question}"
+export async function chatWithAgent(studentId: string, message: string) {
+  const ctx = await gatherStudentContext(studentId);
+  const prompt = `Answer the student's question using ONLY their actual database state.
+Student Question: "${message}"
 Context: ${JSON.stringify(ctx)}
 
 Rules:
 - Never invent achievements or assume skills from interests.
+- Restrict next_action links/references to real CareerOS chapters (/onboard, /test-drive, /futures, /roadmap, /proof, /gap, /resume, /interview, /agent, /base-camp, /opportunities).
 - Return ONLY valid JSON:
 {"reply":"concise helpful answer referencing actual data","recommendation":{"recommendation_id":"uuid","type":"learning|project|experiment|opportunity|clarification|recovery","title":"...","reason":"...","based_on":["..."],"prerequisites":["..."],"estimated_hours":2,"expected_outcome":"...","completion_criteria":["..."],"next_action":"...","status":"proposed"}}`;
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json' },
-          }),
-        }
-      );
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const raw = json.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!raw) continue;
-      const parsedJson = JSON.parse(raw) as { reply?: string; recommendation?: unknown };
-      const rec = structuredRecommendationSchema.safeParse(parsedJson.recommendation);
-      if (parsedJson.reply && rec.success) {
-        return { reply: parsedJson.reply, recommendation: rec.data };
-      }
-    } catch {
-      // retry once
-    }
-  }
-  return null;
-}
-
-export async function chatWithAgent(studentId: string, message: string) {
-  const ctx = await gatherStudentContext(studentId);
-  const aiResult = await callGeminiAgent(message, ctx);
-  const finalResult = aiResult ?? buildDeterministicRecommendation(message, ctx);
+  const llmResult = await callStructuredLLM({
+    studentId,
+    systemPrompt: 'You are CareerOS AI Career Agent for Indian students. Return valid JSON only.',
+    userPrompt: prompt,
+    schema: agentChatResponseSchema,
+    fallback: () => buildDeterministicRecommendation(message, ctx),
+  });
+  const finalResult = llmResult.data;
 
   let { data: conv } = await supabase
     .from('agent_conversations')
@@ -223,7 +198,7 @@ export async function chatWithAgent(studentId: string, message: string) {
         role: 'assistant',
         content: finalResult.reply,
         recommendation: finalResult.recommendation,
-        ai_powered: aiResult !== null,
+        ai_powered: llmResult.ai_powered,
       },
     ]);
   }
@@ -234,7 +209,7 @@ export async function chatWithAgent(studentId: string, message: string) {
   });
 
   return {
-    ai_powered: aiResult !== null,
+    ai_powered: llmResult.ai_powered,
     reply: finalResult.reply,
     recommendation: finalResult.recommendation,
   };

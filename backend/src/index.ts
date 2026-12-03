@@ -12,6 +12,7 @@ import { projectsRouter } from './routes/projects.routes.js';
 import { skillproofRouter } from './routes/skillproof.routes.js';
 import { agentRouter } from './routes/agent.routes.js';
 import { opportunitiesRouter } from './routes/opportunities.routes.js';
+import { chaptersRouter } from './routes/chapters.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -36,6 +37,7 @@ app.use('/api', projectsRouter);
 app.use('/api', skillproofRouter);
 app.use('/api', agentRouter);
 app.use('/api', opportunitiesRouter);
+app.use('/api', chaptersRouter);
 
 app.use(errorHandler);
 
