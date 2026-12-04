@@ -335,6 +335,18 @@ export function WelcomePage() {
                     </Button>
                   </div>
 
+                  {displayError && (
+                    <div className="mt-4">
+                      <ErrorBanner
+                        message={displayError}
+                        onDismiss={() => {
+                          setLocalError(null);
+                          clearError();
+                        }}
+                      />
+                    </div>
+                  )}
+
                   <p className="mt-4 text-sm text-[var(--muted)]">
                     {t.or}{' '}
                     <button
