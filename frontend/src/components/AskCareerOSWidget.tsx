@@ -82,7 +82,8 @@ export function AskCareerOSWidget({
     <div
       role="dialog"
       aria-label="Ask CareerOS"
-      className="fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-md rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl flex flex-col max-h-[80vh]"
+      className="fixed bottom-16 right-4 z-50 w-[calc(100vw-2rem)] max-w-[380px] rounded-[20px] border border-[var(--border)] bg-[var(--surface)] flex flex-col max-h-[70vh]"
+      style={{ boxShadow: 'var(--shadow)' }}
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
         <div className="flex items-center gap-2">

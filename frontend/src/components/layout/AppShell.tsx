@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Menu, MessageSquare, Sun, Moon, User } from 'lucide-react';
+import { Menu, Sun, Moon, User } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { CHAPTERS } from '../../config/chapters';
 import { NextChapterFooter } from './NextChapterFooter';
@@ -11,12 +11,16 @@ import { useAuth } from '../../context/AuthContext';
 export function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem('cos_theme');
+    return saved === 'light' ? 'light' : 'dark';
+  });
   const { pathname } = useLocation();
   const { profile } = useAuth();
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('cos_theme', theme);
   }, [theme]);
 
   const currentChapter = CHAPTERS.find((c) => c.href === pathname);
@@ -24,78 +28,93 @@ export function AppShell() {
   if (profile?.onboarding_completed) doneChapters.add('01');
 
   return (
-    <div className="min-h-screen flex bg-[var(--bg)] text-[var(--text)]">
+    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[var(--primary)] focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[var(--primary)] focus:text-[var(--on-primary)]"
       >
         Skip to content
       </a>
 
-      <Sidebar
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-        doneChapters={doneChapters}
-      />
+      {/* Sticky Top Bar */}
+      <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--bg)]/85 backdrop-blur-md">
+        <div className="max-w-[1180px] mx-auto px-4 py-3 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="lg:hidden p-1.5 rounded-lg text-[var(--muted)] hover:bg-[var(--surface)]"
+            aria-label="Open navigation"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Top Bar */}
-        <header className="sticky top-0 z-20 h-14 bg-[var(--surface)]/95 backdrop-blur border-b border-[var(--border)] px-4 sm:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-2)]"
-              aria-label="Open navigation"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <span className="text-xs sm:text-sm font-medium text-[var(--text-muted)]">
-              {currentChapter
-                ? `Chapter ${currentChapter.num} of 09 · ${currentChapter.label}`
-                : pathname === '/base-camp'
-                ? 'Base Camp · Dashboard'
-                : 'CareerOS'}
-            </span>
-          </div>
+          <Link to="/base-camp" className="flex items-center gap-2 font-bold text-base">
+            <svg width="26" height="26" viewBox="0 0 30 30" aria-hidden="true">
+              <path
+                d="M5 24 C 5 12, 15 18, 15 9 S 25 12, 25 5"
+                fill="none"
+                stroke="var(--primary)"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <circle cx="5" cy="24" r="3.5" fill="var(--accent)" />
+              <circle cx="25" cy="5" r="3.5" fill="var(--warm)" />
+            </svg>
+            <span>CareerOS</span>
+          </Link>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              aria-label="Toggle theme"
-              className="p-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
-            >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setChatOpen((o) => !o)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-medium hover:bg-[var(--primary-hover)] cursor-pointer"
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Ask CareerOS</span>
-            </button>
-            <Link
-              to="/account"
-              aria-label="Account"
-              className="p-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)] hover:text-[var(--text)]"
-            >
-              <User className="h-4 w-4" />
-            </Link>
-          </div>
-        </header>
+          <span className="hidden sm:inline text-xs text-[var(--muted)] ml-2">
+            {currentChapter
+              ? `Chapter ${currentChapter.num} of 09 · ${currentChapter.label}`
+              : 'Base Camp'}
+          </span>
 
-        <main
-          id="main-content"
-          className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto"
-        >
+          <span className="flex-1" />
+
+          <button
+            type="button"
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            aria-label="Switch theme"
+            className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          <Link
+            to="/account"
+            aria-label="Account"
+            className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+          >
+            <User className="h-4 w-4" />
+          </Link>
+        </div>
+      </header>
+
+      <div className="max-w-[1180px] w-full mx-auto flex-1 flex px-4">
+        <Sidebar
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          doneChapters={doneChapters}
+        />
+
+        <main id="main-content" className="flex-1 py-6 lg:pl-7 min-w-0">
           <ErrorBoundary panelName={currentChapter?.label ?? 'CareerOS'}>
             <Outlet />
             <NextChapterFooter />
           </ErrorBoundary>
         </main>
       </div>
+
+      {/* Floating Ask CareerOS FAB */}
+      <button
+        type="button"
+        onClick={() => setChatOpen((o) => !o)}
+        aria-expanded={chatOpen}
+        className="fixed right-4 bottom-4 z-30 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm hover:bg-[var(--primary-hover)] cursor-pointer"
+        style={{ boxShadow: 'var(--shadow)' }}
+      >
+        Ask CareerOS
+      </button>
 
       <AskCareerOSWidget open={chatOpen} onClose={() => setChatOpen(false)} />
     </div>

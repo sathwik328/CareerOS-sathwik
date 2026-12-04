@@ -12,7 +12,7 @@ export function Sidebar({
   onClose: () => void;
   doneChapters: Set<string>;
 }) {
-  const { student, logout } = useAuth();
+  const { student, profile, logout } = useAuth();
   const pct = Math.round((doneChapters.size / CHAPTERS.length) * 100);
 
   return (
@@ -24,60 +24,61 @@ export function Sidebar({
         />
       )}
       <aside
-        aria-label="Primary Navigation"
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[var(--surface)] border-r border-[var(--border)] flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+        aria-label="Your route"
+        className={`fixed inset-y-0 left-0 z-40 w-[268px] bg-[var(--bg)] border-r border-[var(--border)] px-4 py-5 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-[var(--border)]">
-          <NavLink to="/base-camp" className="flex items-center gap-2.5" onClick={onClose}>
-            <div className="h-7 w-7 rounded-lg bg-[var(--primary)] text-white font-bold text-xs flex items-center justify-center">
-              C
-            </div>
-            <div>
-              <span className="text-base font-bold tracking-tight text-[var(--text)] block leading-none">
-                CareerOS
-              </span>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                9-Chapter Guide
-              </span>
-            </div>
-          </NavLink>
+        <div className="flex items-center justify-between mb-4 lg:hidden">
+          <span className="font-bold text-base">CareerOS</span>
           <button
             type="button"
             onClick={onClose}
-            className="lg:hidden p-1.5 rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-2)]"
+            className="p-1.5 rounded-md text-[var(--muted)]"
             aria-label="Close navigation"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Journey Progress Bar */}
-        <div className="px-4 py-3 border-b border-[var(--border)] space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[var(--text-muted)] font-medium">Journey Progress</span>
-            <span className="text-[var(--accent)] font-semibold">
-              {doneChapters.size} / {CHAPTERS.length}
-            </span>
+        {/* Profile summary card (.me) */}
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-3.5 mb-4">
+          <strong className="block text-sm font-bold truncate">
+            {student?.display_name ?? 'Student'}
+          </strong>
+          <span className="text-xs text-[var(--muted)] block truncate">
+            {profile?.education_level ?? 'Complete onboarding'}
+          </span>
+          <div className="font-mono-label flex justify-between mt-3">
+            <span>Journey progress</span>
+            <span>{pct}%</span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">
+          <div
+            className="h-1.5 rounded-full bg-[var(--surface-2)] mt-1.5 overflow-hidden"
+            role="progressbar"
+            aria-label="Journey progress"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
             <div
-              className="h-full bg-[var(--accent)] transition-all duration-300"
+              className="h-full bg-[var(--warm)] transition-all duration-700"
               style={{ width: `${pct}%` }}
             />
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <p className="font-mono-label px-1 mb-2">Your route</p>
+
+        <nav className="flex-1 overflow-y-auto space-y-1">
           <NavLink
             to="/base-camp"
             onClick={onClose}
             className={({ isActive }) =>
-              `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium mb-2 ${
+              `flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium mb-2 ${
                 isActive
-                  ? 'bg-[var(--primary)] text-white'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]'
+                  ? 'bg-[var(--primary)] text-[var(--on-primary)]'
+                  : 'text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]'
               }`
             }
           >
@@ -85,46 +86,48 @@ export function Sidebar({
             <span>Base Camp</span>
           </NavLink>
 
-          <div className="relative pl-4 border-l border-dotted border-[var(--border)] ml-3 space-y-1">
+          <ol className="relative space-y-1">
+            <div className="absolute left-[13px] top-3.5 bottom-3.5 border-l-2 border-dotted border-[var(--border)]" />
             {CHAPTERS.map((ch) => {
               const isDone = doneChapters.has(ch.num);
               return (
-                <NavLink
-                  key={ch.href}
-                  to={ch.href}
-                  onClick={onClose}
-                  className={({ isActive }) =>
-                    `relative flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-                      isActive
-                        ? 'bg-[var(--surface-2)] text-[var(--text)] border border-[var(--primary)]/50'
-                        : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]'
-                    }`
-                  }
-                >
-                  <span
-                    className={`absolute -left-[21px] h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)] ${
-                      isDone ? 'bg-[var(--success)]' : 'bg-[var(--border)]'
-                    }`}
-                  />
-                  <span className="truncate">
-                    <span className="text-[11px] opacity-70 mr-1.5">{ch.num}</span>
-                    {ch.label}
-                  </span>
-                  {isDone && <Check className="h-3.5 w-3.5 text-[var(--success)] shrink-0" />}
-                </NavLink>
+                <li key={ch.href}>
+                  <NavLink
+                    to={ch.href}
+                    onClick={onClose}
+                    className={({ isActive }) =>
+                      `relative flex items-center gap-2.5 p-1.5 rounded-xl text-sm transition-colors ${
+                        isActive
+                          ? 'bg-[var(--surface)] text-[var(--text)] font-semibold'
+                          : 'text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--text)]'
+                      }`
+                    }
+                  >
+                    <span
+                      className={`relative z-10 w-[26px] h-[26px] rounded-full border-2 grid place-items-center text-[10px] font-mono shrink-0 ${
+                        isDone
+                          ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-primary)]'
+                          : 'bg-[var(--bg)] border-[var(--border)]'
+                      }`}
+                    >
+                      {isDone ? <Check className="h-3.5 w-3.5" /> : ch.num}
+                    </span>
+                    <span className="truncate">{ch.label}</span>
+                  </NavLink>
+                </li>
               );
             })}
-          </div>
+          </ol>
 
           <div className="pt-3 mt-3 border-t border-[var(--border)] space-y-1">
             <NavLink
               to="/opportunities"
               onClick={onClose}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium ${
+                `flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium ${
                   isActive
-                    ? 'bg-[var(--primary)] text-white'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]'
+                    ? 'bg-[var(--surface)] text-[var(--text)]'
+                    : 'text-[var(--muted)] hover:bg-[var(--surface)]'
                 }`
               }
             >
@@ -135,10 +138,10 @@ export function Sidebar({
               to="/account"
               onClick={onClose}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium ${
+                `flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium ${
                   isActive
-                    ? 'bg-[var(--primary)] text-white'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]'
+                    ? 'bg-[var(--surface)] text-[var(--text)]'
+                    : 'text-[var(--muted)] hover:bg-[var(--surface)]'
                 }`
               }
             >
@@ -148,24 +151,14 @@ export function Sidebar({
           </div>
         </nav>
 
-        <div className="p-4 border-t border-[var(--border)] space-y-2">
-          <div className="px-1">
-            <p className="text-xs font-semibold text-[var(--text)] truncate">
-              {student?.display_name ?? 'Student'}
-            </p>
-            <p className="text-[11px] text-[var(--text-muted)] truncate">
-              {student?.email ?? 'Demo Workspace'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--danger)]/15 hover:text-[var(--danger)] cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign out</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="mt-3 w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--muted)] hover:bg-[var(--danger)]/15 hover:text-[var(--danger)] cursor-pointer"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span>Sign out</span>
+        </button>
       </aside>
     </>
   );
