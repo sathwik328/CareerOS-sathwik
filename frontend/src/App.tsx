@@ -72,20 +72,6 @@ function ProtectedRoutes() {
 }
 
 function PublicWelcome() {
-  const { student, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]">
-        <LoadingState label="Loading CareerOS..." />
-      </div>
-    );
-  }
-
-  if (student) {
-    return <Navigate to="/base-camp" replace />;
-  }
-
   return <WelcomePage />;
 }
 

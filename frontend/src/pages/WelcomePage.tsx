@@ -138,7 +138,7 @@ const STATION_PTS: Array<[number, number]> = [
 ];
 
 export function WelcomePage() {
-  const { signup, login, startJourney, refreshProfile, loading, error, clearError } = useAuth();
+  const { student, signup, login, startJourney, refreshProfile, loading, error, clearError } = useAuth();
   const [showAuth, setShowAuth] = useState(false);
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [lang, setLang] = useState<'en' | 'hi' | 'te'>('en');
@@ -298,8 +298,11 @@ export function WelcomePage() {
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          <Button size="sm" onClick={() => openAuth('login')}>
-            Open workspace
+          <Button
+            size="sm"
+            onClick={() => (student ? navigate('/base-camp') : openAuth('login'))}
+          >
+            {student ? 'Continue to Base Camp' : 'Open workspace'}
           </Button>
         </div>
       </header>
