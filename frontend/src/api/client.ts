@@ -1,7 +1,17 @@
 import type { ApiResponse } from '../types/student';
+import { handleStandaloneRequest } from './standaloneFallback';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api';
 const SESSION_TOKEN_KEY = 'careeros_session_token';
+
+function isStandaloneVercelMode(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1' &&
+    !import.meta.env.VITE_API_URL
+  );
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(SESSION_TOKEN_KEY);
@@ -30,6 +40,10 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  if (isStandaloneVercelMode()) {
+    return handleStandaloneRequest<T>(path, options);
+  }
+
   const token = getStoredToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
